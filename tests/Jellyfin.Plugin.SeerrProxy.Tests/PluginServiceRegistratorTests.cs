@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Security;
 using Jellyfin.Plugin.SeerrProxy.Security;
 using Jellyfin.Plugin.SeerrProxy.Seerr;
 using MediaBrowser.Controller;
@@ -8,6 +9,10 @@ using NSubstitute;
 
 namespace Jellyfin.Plugin.SeerrProxy.Tests;
 
+[CollectionDefinition("Certificate environment", DisableParallelization = true)]
+public class CertificateEnvironmentCollection;
+
+[Collection("Certificate environment")]
 public class PluginServiceRegistratorTests
 {
     private static ServiceProvider Register()
@@ -92,5 +97,33 @@ public class PluginServiceRegistratorTests
         using var handler = PluginServiceRegistrator.CreateHandler();
 
         Assert.Equal(DecompressionMethods.All, handler.AutomaticDecompression);
+    }
+
+    [Theory]
+    [InlineData(null, false)]
+    [InlineData("false", false)]
+    [InlineData("1", false)]
+    [InlineData(" true ", false)]
+    [InlineData("true", true)]
+    [InlineData("TrUe", true)]
+    public void CreateHandler_AcceptsCertificateErrorsOnlyWithExplicitOptIn(string? setting, bool expected)
+    {
+        const string variable = "JELLYFIN_ALLOW_UNTRUSTED_CERTIFICATES";
+        var previous = Environment.GetEnvironmentVariable(variable);
+        using var handler = PluginServiceRegistrator.CreateHandler();
+        var validate = handler.SslOptions.RemoteCertificateValidationCallback;
+        Assert.NotNull(validate);
+        try
+        {
+            Environment.SetEnvironmentVariable(variable, setting);
+
+            Assert.True(validate(handler, null, null, SslPolicyErrors.None));
+            Assert.Equal(expected, validate(handler, null, null, SslPolicyErrors.RemoteCertificateChainErrors));
+            Assert.Equal(expected, validate(handler, null, null, SslPolicyErrors.RemoteCertificateNameMismatch));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(variable, previous);
+        }
     }
 }
