@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Security;
 using Jellyfin.Plugin.SeerrProxy.Security;
 using Jellyfin.Plugin.SeerrProxy.Seerr;
 using MediaBrowser.Controller;
@@ -66,7 +67,13 @@ public class PluginServiceRegistrator : IPluginServiceRegistrator
             // calls redirects, so refusing them costs nothing.
             AllowAutoRedirect = false,
             AutomaticDecompression = DecompressionMethods.All,
-            PooledConnectionLifetime = ConnectionLifetime
+            PooledConnectionLifetime = ConnectionLifetime,
+            SslOptions =
+            {
+                RemoteCertificateValidationCallback = static (_, _, _, errors) =>
+                    string.Equals(Environment.GetEnvironmentVariable("JELLYFIN_ALLOW_UNTRUSTED_CERTIFICATES"), "true", StringComparison.OrdinalIgnoreCase)
+                    || errors == SslPolicyErrors.None
+            }
         };
     }
 }
