@@ -14,6 +14,7 @@ on:
     workflows:
       - Build and Release
       - CodeQL
+      - Fuzz
       - Lint
     types: [completed]
     branches: ['renovate/**']

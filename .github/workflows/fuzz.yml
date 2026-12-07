@@ -1,0 +1,105 @@
+name: Fuzz
+
+# Feeds the checks that stand between a Jellyfin user and Seerr thousands of hostile
+# variations: paths that try to climb out of /api/v1 or reach an endpoint the allowlist does
+# not name, requests that claim another user through headers or the body, bodies that parse
+# but cannot be forwarded, and values meant to forge or hide a log line. Each check is held
+# to what it promises, and the proxy is also driven end to end, through routing,
+# authentication and the real Seerr client, with every request that reaches Seerr inspected.
+# The unit tests check one example of each attack; a check that refuses those and accepts a
+# variation passes all of them, so nothing else here would notice.
+#
+# Two campaigns: a fixed seed, so a pull request is held to the inputs main passed, and a
+# fresh one that explores further. Both record their seed; a failure saves the input that
+# caused it. A plain `dotnet test` runs a short fixed campaign too.
+#
+# Only for changes that can affect what is fuzzed: the C#, and this workflow. Also weekly,
+# five times longer.
+
+on:
+  pull_request:
+    branches: [ main ]
+    paths:
+      - '**.cs'
+      - '**.csproj'
+      - '.github/workflows/fuzz.yml'
+  push:
+    branches: [ main ]
+    paths:
+      - '**.cs'
+      - '**.csproj'
+      - '.github/workflows/fuzz.yml'
+  workflow_dispatch:
+  schedule:
+    - cron: '43 5 * * 1'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fuzz-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  fuzz:
+    name: Fuzz (${{ matrix.campaign }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        campaign: [ regression, exploration ]
+    env:
+      FUZZ_ARTIFACTS: ${{ github.workspace }}/artifacts/fuzz
+      FUZZ_ITERATIONS: ${{ github.event_name == 'schedule' && '10000' || '2000' }}
+      CAMPAIGN: ${{ matrix.campaign }}
+
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      with:
+        persist-credentials: false
+
+    - name: Setup .NET
+      uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
+      with:
+        dotnet-version: 11.0.x
+
+    - name: Record the campaign seed
+      shell: bash
+      run: |
+        mkdir -p "$FUZZ_ARTIFACTS"
+        seed=7331
+        if [ "$CAMPAIGN" = exploration ]; then
+          seed=$(python3 -c 'import secrets; print(secrets.randbelow(2147483647))')
+        fi
+        echo "FUZZ_SEED=$seed" >> "$GITHUB_ENV"
+        printf 'FUZZ_SEED=%s\nFUZZ_ITERATIONS=%s\n' "$seed" "$FUZZ_ITERATIONS" | tee "$FUZZ_ARTIFACTS/campaign.txt"
+        {
+          echo "### Fuzz campaign: $CAMPAIGN"
+          echo ""
+          echo "To reproduce it:"
+          echo ""
+          echo '```bash'
+          echo "FUZZ_SEED=$seed FUZZ_ITERATIONS=$FUZZ_ITERATIONS dotnet test tests/Jellyfin.Plugin.SeerrProxy.Tests --configuration Release --filter 'Category=Fuzz'"
+          echo '```'
+        } >> "$GITHUB_STEP_SUMMARY"
+
+    - name: Build the test harness
+      run: dotnet build tests/Jellyfin.Plugin.SeerrProxy.Tests --configuration Release
+
+    - name: Fuzz the allowlist, identity and log checks, and the proxy end to end
+      run: >-
+        dotnet test tests/Jellyfin.Plugin.SeerrProxy.Tests
+        --configuration Release --no-build --filter 'Category=Fuzz'
+        --logger 'trx;LogFileName=fuzz.trx' --logger 'console;verbosity=normal'
+        --results-directory artifacts/fuzz
+        --blame-hang-timeout 2m --blame-hang-dump-type none
+
+    - name: Keep seeds, failing inputs and test results
+      if: always()
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+      with:
+        name: fuzz-${{ matrix.campaign }}
+        path: artifacts/fuzz/
+        if-no-files-found: warn
+        retention-days: 14

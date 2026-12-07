@@ -65,7 +65,11 @@ public static partial class ApiAllowlist
             return false;
         }
 
-        var segments = path.Split('/', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        // Split exactly, without trimming or dropping empty segments: the controller forwards
+        // the path it was given, so the path checked here has to be that same string. Read
+        // leniently, "request/ 1" and "request//1" were checked as "request/1" and then
+        // forwarded as written. An empty or padded segment fails IsSafeSegment below.
+        var segments = path.Split('/');
         if (segments.Length == 0 || segments.Length > MaxSegments)
         {
             return false;
@@ -106,7 +110,11 @@ public static partial class ApiAllowlist
             return true;
         }
 
-        if (query.Length > MaxQueryLength)
+        // The forwarded URI is the checked path followed by this string, so it must be a
+        // query and nothing else: one that does not open with '?' would extend the path
+        // instead, past the allowlist. ASP.NET always hands the controller a query with its
+        // '?', so this holds today; the check makes it hold on this method's own terms.
+        if (query[0] != '?' || query.Length > MaxQueryLength)
         {
             return false;
         }

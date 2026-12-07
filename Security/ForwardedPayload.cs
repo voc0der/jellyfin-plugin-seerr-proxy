@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.Json.Nodes;
 
 namespace Jellyfin.Plugin.SeerrProxy.Security;
@@ -32,6 +33,42 @@ public static class ForwardedPayload
         "requestedBy",
         "modifiedBy"
     ];
+
+    private static readonly JsonDocumentOptions ParseOptions = new() { AllowDuplicateProperties = false };
+
+    /// <summary>
+    /// Parses a request body the way this plugin forwards it.
+    /// </summary>
+    /// <param name="body">The request body.</param>
+    /// <returns>The parsed payload.</returns>
+    /// <exception cref="JsonException">The body is not JSON this plugin will forward.</exception>
+    /// <remarks>
+    /// <see cref="JsonNode"/> accepts two kinds of body it cannot later read, and the
+    /// exception each raises at that point escaped this plugin's error handling as a 500.
+    /// Both are refused here instead, as the same 400 as any other malformed body:
+    /// <list type="bullet">
+    /// <item>A repeated property name, which is malformed rather than a choice between
+    /// values: Seerr's own parser would keep the last one.</item>
+    /// <item>A string escaping half a surrogate pair, such as <c>"\ud800"</c>, which JSON's
+    /// grammar allows but which is not text, so it cannot be written back out.</item>
+    /// </list>
+    /// </remarks>
+    public static JsonNode? Parse(string body)
+    {
+        var payload = JsonNode.Parse(body, documentOptions: ParseOptions);
+        try
+        {
+            // Write it once now, which reads every value, so whatever cannot be forwarded
+            // fails here rather than mid-request.
+            _ = payload?.ToJsonString();
+        }
+        catch (InvalidOperationException error)
+        {
+            throw new JsonException("The request body contains a string that is not valid Unicode text.", error);
+        }
+
+        return payload;
+    }
 
     /// <summary>
     /// Removes identity-bearing properties from a forwarded payload.

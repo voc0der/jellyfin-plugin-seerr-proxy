@@ -214,6 +214,11 @@ Two channels could carry a competing identity, and both are closed:
 Nested occurrences are left alone: Seerr honours only the top-level field, and rewriting
 arbitrary nested data would corrupt legitimate payloads.
 
+A body that parses but could be read two ways is refused as malformed JSON, a 400, before
+any of that: a repeated property name, which Seerr's parser would settle by keeping the last
+one, and a string escaping half a surrogate pair (`"\ud800"`), which is not text and cannot
+be written back out. Both used to escape the JSON error handling as a 500.
+
 ## The allowlist
 
 Positive, not negative: a route family must be named in `Security.ApiAllowlist` to be
@@ -225,6 +230,11 @@ Every segment must additionally be non-empty, at most 64 characters, drawn from 
 unreserved characters (`A-Za-z0-9._~-`), and must not consist only of dots. At most 8
 segments; the query string is capped at 2048 characters and may contain no control
 character and no `#`.
+
+The path is checked exactly as it will be forwarded. Segments are neither trimmed nor
+collapsed, so `request/ 1` and `request//1` are refused rather than checked as `request/1`
+and then sent as written. The query must be empty or begin with `?`: it is appended to the
+checked path, and anything else would extend the path instead.
 
 ### Why dot segments are checked twice
 
@@ -313,12 +323,35 @@ user GUIDs, the *names* of identity fields that were stripped.
 Values that reach a log line — forwarded paths, stripped field names — pass through
 `Security.LogSanitizer.ForLog`: control and format characters are replaced and the length
 is bounded to 256, so a value cannot append a forged second entry or reorder the one
-carrying it (CWE-117).
+carrying it (CWE-117). Characters are judged a code point at a time, so format characters
+outside the Basic Multilingual Plane, such as the tag characters that can hide text in a
+line, are caught too; a lone surrogate comes out as U+FFFD.
 
 This is the second line of defence. `ApiAllowlist` already constrains every segment to a
 character set that excludes anything dangerous. The sanitizer exists so that the
 integrity of a log line does not depend on a validator declared in another file
 continuing to be correct.
+
+## Fuzzing
+
+Each check above is held to its promise by mutation fuzzing, as well as by unit tests of
+the attacks it was written against
+(`tests/Jellyfin.Plugin.SeerrProxy.Tests/SecurityFuzzTests.cs` and
+`SeerrProxyHttpTests.Fuzz.cs`):
+
+- whatever the allowlist accepts has a documented shape, and the URI built from it is
+  exactly that path under Seerr's `/api/v1/` root, on every kind of base URL;
+- through the real routing, authentication, controller and Seerr client, nothing reaches
+  Seerr unless allowlisted, nothing arrives as anyone but the caller's linked user, no
+  inbound credential or header reaches it, and no request ends in a 500;
+- no forwarded body names a Seerr user, and parsing one fails only as malformed JSON;
+- no sanitized log value contains a control, format or line-separator character;
+- only the operator secret verifies, and a damaged configured hash verifies nothing.
+
+The **Fuzz** workflow runs a fixed-seed and a fresh-seed campaign of 2,000 inputs each on
+changes to the C#, and 10,000 weekly; a failure saves the input and its seed. Its first runs
+found the padded-segment, query, repeated-property, unpaired-surrogate and log-sanitizer
+gaps described above.
 
 ## Lifecycle: when proxying must be impossible
 

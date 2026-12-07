@@ -28,6 +28,22 @@ dotnet test tests/Jellyfin.Plugin.SeerrProxy.Tests --configuration Release
 Anything under [Security/](Security/) is covered by tests, and should stay that way —
 see [docs/SECURITY.md](docs/SECURITY.md) for the invariants those tests exist to protect.
 
+## Fuzzing
+
+The fuzz tests feed the allowlist, the identity stripping, the log sanitizer, the operator
+secret and the whole proxy pipeline thousands of hostile variations, each checked against
+the promise in `docs/SECURITY.md`. A plain `dotnet test` runs 64 inputs per test; the
+**Fuzz** workflow runs 2,000, and 10,000 weekly. To run or replay a campaign:
+
+```bash
+FUZZ_SEED=7331 FUZZ_ITERATIONS=2000 dotnet test tests/Jellyfin.Plugin.SeerrProxy.Tests \
+  --configuration Release --filter 'Category=Fuzz'
+```
+
+A failure writes the input, seed and iteration to `artifacts/fuzz/<target>.json` (or
+`FUZZ_ARTIFACTS`), and the workflow keeps them as an artifact. Fix the check, then add the
+input as a unit test beside the others it belongs with.
+
 ## Coverage
 
 The coverage badge in the README is a **manually updated** number, measured the same way

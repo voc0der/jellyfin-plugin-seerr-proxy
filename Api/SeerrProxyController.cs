@@ -521,7 +521,7 @@ public class SeerrProxyController : ControllerBase
 
         try
         {
-            return new BodyReadResult(JsonNode.Parse(body), false, false);
+            return new BodyReadResult(ForwardedPayload.Parse(body), false, false);
         }
         catch (JsonException)
         {

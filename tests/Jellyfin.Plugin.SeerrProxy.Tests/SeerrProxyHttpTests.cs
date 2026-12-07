@@ -34,7 +34,7 @@ namespace Jellyfin.Plugin.SeerrProxy.Tests;
 /// native authentication and upstream HTTP substitutes; no server credentials needed.
 /// </summary>
 [Collection("PluginInstance")]
-public sealed class SeerrProxyHttpTests
+public sealed partial class SeerrProxyHttpTests
 {
     private const string Alice = "alice-jellyfin-token";
     private const string Bob = "bob-jellyfin-token";
@@ -224,6 +224,22 @@ public sealed class SeerrProxyHttpTests
         Assert.Equal("""{"mediaType":"movie","mediaId":550}""", sent.Body);
     }
 
+    // Found by the fuzz campaign: JSON that parses but cannot be read back, a repeated
+    // property or half a surrogate pair, used to escape the JSON error handling as a 500.
+    [Theory]
+    [InlineData("""{"mediaType":"movie","mediaId":550,"userId":5,"userId":6}""")]
+    [InlineData("""{"mediaType":"movie","mediaId":550,"seasons":{"a":1,"a":2}}""")]
+    [InlineData("""{"mediaType":"movie","mediaId":550,"note":"\ud800"}""")]
+    public async Task UnreadableJson_IsInvalidAndNotForwarded(string body)
+    {
+        using var host = await Start();
+        using var request = Request(path: "api/v1/request", method: HttpMethod.Post);
+        request.Content = new StringContent(body, Encoding.UTF8, "application/json");
+        using var response = await host.GetTestClient().SendAsync(request, TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.DoesNotContain(_sent, sent => sent.Path == "/api/v1/request");
+    }
+
     [Theory]
     [InlineData(false, PluginStatus.Active, HttpStatusCode.Forbidden)]
     [InlineData(true, PluginStatus.Disabled, HttpStatusCode.NotFound)]
@@ -309,7 +325,7 @@ public sealed class SeerrProxyHttpTests
         Assert.Equal(4, _sent.Count); // One mapping and one forwarded request per permitted user.
     }
 
-    private sealed record SentRequest(string Path, Dictionary<string, string> Headers, string? Body);
+    private sealed record SentRequest(string Path, Dictionary<string, string> Headers, string? Body, string Method);
 
     private sealed class Upstream(ConcurrentQueue<SentRequest> sent) : HttpMessageHandler
     {
@@ -318,7 +334,8 @@ public sealed class SeerrProxyHttpTests
             var path = request.RequestUri!.AbsolutePath;
             var headers = request.Headers.ToDictionary(h => h.Key, h => string.Join(",", h.Value), StringComparer.OrdinalIgnoreCase);
             sent.Enqueue(new SentRequest(path, headers,
-                request.Content is null ? null : await request.Content.ReadAsStringAsync(cancellationToken)));
+                request.Content is null ? null : await request.Content.ReadAsStringAsync(cancellationToken),
+                request.Method.Method));
             if (path.Contains("/user/jellyfin/", StringComparison.Ordinal))
             {
                 var id = path.EndsWith(AliceId.ToString("N"), StringComparison.Ordinal) ? 7

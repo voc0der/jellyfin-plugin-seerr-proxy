@@ -57,4 +57,21 @@ public class LogSanitizerTests
         // them. They cannot forge a log line, so they are left alone.
         Assert.Equal("movie \U0001F3AC", LogSanitizer.ForLog("movie \U0001F3AC"));
     }
+
+    // Found by the fuzz campaign: a format character outside the Basic Multilingual Plane
+    // is a surrogate pair in UTF-16, and used to pass a check made one unit at a time.
+    [Theory]
+    [InlineData("admin\U000E0001", "admin?")]
+    [InlineData("\U000E0041\U000E0042visible", "??visible")]
+    [InlineData("\U0001D173note", "?note")]
+    public void ForLog_FormatCharactersOutsideTheBmp_AreReplaced(string value, string expected)
+    {
+        Assert.Equal(expected, LogSanitizer.ForLog(value));
+    }
+
+    [Fact]
+    public void ForLog_LoneSurrogate_BecomesTheReplacementCharacter()
+    {
+        Assert.Equal("a\uFFFDb", LogSanitizer.ForLog("a\uD800b"));
+    }
 }
