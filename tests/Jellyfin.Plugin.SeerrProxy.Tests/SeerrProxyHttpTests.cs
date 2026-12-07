@@ -34,7 +34,7 @@ namespace Jellyfin.Plugin.SeerrProxy.Tests;
 /// native authentication and upstream HTTP substitutes; no server credentials needed.
 /// </summary>
 [Collection("PluginInstance")]
-public sealed class SeerrProxyHttpTests
+public sealed partial class SeerrProxyHttpTests
 {
     private const string Alice = "alice-jellyfin-token";
     private const string Bob = "bob-jellyfin-token";
@@ -325,7 +325,7 @@ public sealed class SeerrProxyHttpTests
         Assert.Equal(4, _sent.Count); // One mapping and one forwarded request per permitted user.
     }
 
-    private sealed record SentRequest(string Path, Dictionary<string, string> Headers, string? Body);
+    private sealed record SentRequest(string Path, Dictionary<string, string> Headers, string? Body, string Method);
 
     private sealed class Upstream(ConcurrentQueue<SentRequest> sent) : HttpMessageHandler
     {
@@ -334,7 +334,8 @@ public sealed class SeerrProxyHttpTests
             var path = request.RequestUri!.AbsolutePath;
             var headers = request.Headers.ToDictionary(h => h.Key, h => string.Join(",", h.Value), StringComparer.OrdinalIgnoreCase);
             sent.Enqueue(new SentRequest(path, headers,
-                request.Content is null ? null : await request.Content.ReadAsStringAsync(cancellationToken)));
+                request.Content is null ? null : await request.Content.ReadAsStringAsync(cancellationToken),
+                request.Method.Method));
             if (path.Contains("/user/jellyfin/", StringComparison.Ordinal))
             {
                 var id = path.EndsWith(AliceId.ToString("N"), StringComparison.Ordinal) ? 7

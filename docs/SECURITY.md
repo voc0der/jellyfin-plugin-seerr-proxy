@@ -332,6 +332,27 @@ character set that excludes anything dangerous. The sanitizer exists so that the
 integrity of a log line does not depend on a validator declared in another file
 continuing to be correct.
 
+## Fuzzing
+
+Each check above is held to its promise by mutation fuzzing, as well as by unit tests of
+the attacks it was written against
+(`tests/Jellyfin.Plugin.SeerrProxy.Tests/SecurityFuzzTests.cs` and
+`SeerrProxyHttpTests.Fuzz.cs`):
+
+- whatever the allowlist accepts has a documented shape, and the URI built from it is
+  exactly that path under Seerr's `/api/v1/` root, on every kind of base URL;
+- through the real routing, authentication, controller and Seerr client, nothing reaches
+  Seerr unless allowlisted, nothing arrives as anyone but the caller's linked user, no
+  inbound credential or header reaches it, and no request ends in a 500;
+- no forwarded body names a Seerr user, and parsing one fails only as malformed JSON;
+- no sanitized log value contains a control, format or line-separator character;
+- only the operator secret verifies, and a damaged configured hash verifies nothing.
+
+The **Fuzz** workflow runs a fixed-seed and a fresh-seed campaign of 2,000 inputs each on
+changes to the C#, and 10,000 weekly; a failure saves the input and its seed. Its first runs
+found the padded-segment, query, repeated-property, unpaired-surrogate and log-sanitizer
+gaps described above.
+
 ## Lifecycle: when proxying must be impossible
 
 ```text
