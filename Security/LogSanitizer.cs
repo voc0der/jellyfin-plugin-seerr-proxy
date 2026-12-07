@@ -50,6 +50,7 @@ public static class LogSanitizer
         // pattern over units sees only two surrogates and lets it through. A lone
         // surrogate, which is no character at all, comes out as U+FFFD.
         var sanitized = new StringBuilder(bounded.Length);
+        Span<char> units = stackalloc char[2];
         foreach (var rune in bounded.EnumerateRunes())
         {
             if (IsUnsafeForLog(rune))
@@ -58,7 +59,8 @@ public static class LogSanitizer
             }
             else
             {
-                sanitized.Append(rune.ToString());
+                // The rune's own UTF-16 units, without a string or a box per character.
+                sanitized.Append(units[..rune.EncodeToUtf16(units)]);
             }
         }
 
