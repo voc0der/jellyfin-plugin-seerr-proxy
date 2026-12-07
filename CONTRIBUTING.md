@@ -109,9 +109,12 @@ records what left the process. Request content has to be captured inside the han
 
 Before the first release, and any time plugin metadata changes, verify that the plugin GUID is consistent and not already used by a known catalog:
 
+Lint and every release run the shared check. To run it yourself, with
+[voc0der/jellyfin-plugins](https://github.com/voc0der/jellyfin-plugins) checked out beside this repository:
+
 ```bash
-bash scripts/verify-plugin-guid.sh
-CHECK_REMOTE_GUIDS=1 bash scripts/verify-plugin-guid.sh
+GUID_FILES="Plugin.cs Configuration/configPage.html" \
+  ../jellyfin-plugins/plugin-ci/check-guid.sh --remote
 ```
 
 Do not copy GUIDs from Jellyfin's plugin template or from another plugin repository.
@@ -152,6 +155,24 @@ dotnet format style --verify-no-changes --severity warn
 ## Release Metadata
 
 - `manifest.json` is updated by the release workflow when a new version is published.
+
+## CI
+
+The workflows in `.github/workflows` call the shared plugin workflows in
+[voc0der/jellyfin-plugins](https://github.com/voc0der/jellyfin-plugins/blob/main/plugin-ci/README.md),
+which build, test, scan and release every plugin in the catalogue the same way. This repository
+supplies their inputs, and `build.sh`, which runs the tests, builds the plugin and packages the
+installable archive into `artifacts/`:
+
+```bash
+./build.sh                  # versioned as the project file says
+VERSION=1.0.0.1 ./build.sh  # what a release does
+```
+
+Every pull request's **Build and Release** run keeps a develop build as an artifact, versioned
+`0.0.0.<pull request>` so it can never outrank a release, for trying it on a server before it
+merges. `<JellyfinTargetAbi>` is the Jellyfin ABI the archive and the catalogue declare; revisit
+it whenever the Jellyfin packages move.
 
 ## Disclose AI/LLM Usage
 
