@@ -1,4 +1,5 @@
-using System.Text.RegularExpressions;
+using System.Globalization;
+using System.Text;
 
 namespace Jellyfin.Plugin.SeerrProxy.Security;
 
@@ -13,7 +14,7 @@ namespace Jellyfin.Plugin.SeerrProxy.Security;
 /// injecting a second line into the log (CWE-117). It also covers values this plugin
 /// does not control at all, such as error text returned by Seerr.
 /// </remarks>
-public static partial class LogSanitizer
+public static class LogSanitizer
 {
     /// <summary>
     /// Longest value written to a log line.
@@ -22,7 +23,7 @@ public static partial class LogSanitizer
 
     private const string EmptyPlaceholder = "(empty)";
     private const string TruncationMarker = "...";
-    private const string ReplacementCharacter = "?";
+    private const char ReplacementCharacter = '?';
 
     /// <summary>
     /// Returns a value that cannot alter the structure of the log line carrying it.
@@ -43,23 +44,47 @@ public static partial class LogSanitizer
             ? value
             : value[..MaxLoggedLength] + TruncationMarker;
 
-        return UnsafeForLog().Replace(bounded, ReplacementCharacter);
+        // Judged a code point at a time, not a UTF-16 unit at a time. A format character
+        // outside the Basic Multilingual Plane, such as the tag characters U+E0000 to
+        // U+E007F that can hide text inside a line, is a surrogate pair in UTF-16, and a
+        // pattern over units sees only two surrogates and lets it through. A lone
+        // surrogate, which is no character at all, comes out as U+FFFD.
+        var sanitized = new StringBuilder(bounded.Length);
+        foreach (var rune in bounded.EnumerateRunes())
+        {
+            if (IsUnsafeForLog(rune))
+            {
+                sanitized.Append(ReplacementCharacter);
+            }
+            else
+            {
+                sanitized.Append(rune.ToString());
+            }
+        }
+
+        return sanitized.ToString();
     }
 
     /// <summary>
-    /// Everything that can forge a log entry or disguise one.
+    /// Whether a character can forge a log entry or disguise one.
     /// </summary>
     /// <remarks>
     /// <c>Cc</c> covers carriage returns and newlines, which start a new entry;
-    /// <c>Cf</c> covers bidi overrides, which reorder how an existing one reads.
-    /// <c>Zl</c> and <c>Zp</c> are added because U+2028 and U+2029 are neither, yet
-    /// .NET's own <c>ReplaceLineEndings</c> and many log viewers do break lines on them.
+    /// <c>Cf</c> covers bidi overrides and invisible tag characters, which reorder or hide
+    /// what an existing one says. <c>Zl</c> and <c>Zp</c> are added because U+2028 and
+    /// U+2029 are neither, yet .NET's own <c>ReplaceLineEndings</c> and many log viewers
+    /// do break lines on them.
     /// <para>
-    /// Deliberately not the whole <c>C</c> group: that also covers <c>Cs</c>
-    /// (surrogates), and every non-BMP character is a surrogate pair in UTF-16, so it
-    /// would mangle any legitimate value containing an emoji.
+    /// Deliberately not the whole <c>C</c> group, which would also take private-use
+    /// characters. Emoji and other characters outside the Basic Multilingual Plane are
+    /// judged as the characters they are, so they survive intact.
     /// </para>
     /// </remarks>
-    [GeneratedRegex(@"[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]")]
-    private static partial Regex UnsafeForLog();
+    private static bool IsUnsafeForLog(Rune rune)
+    {
+        return Rune.GetUnicodeCategory(rune) is UnicodeCategory.Control
+            or UnicodeCategory.Format
+            or UnicodeCategory.LineSeparator
+            or UnicodeCategory.ParagraphSeparator;
+    }
 }

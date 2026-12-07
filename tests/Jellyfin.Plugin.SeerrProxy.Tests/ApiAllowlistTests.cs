@@ -88,6 +88,20 @@ public class ApiAllowlistTests
         Assert.False(ApiAllowlist.IsAllowed(method, path));
     }
 
+    // The path is forwarded exactly as checked, so a padded or empty segment is refused
+    // rather than checked in a tidied-up form. Found by the fuzz campaign.
+    [Theory]
+    [InlineData("PUT", "request/ 1")]
+    [InlineData("DELETE", "request/1 ")]
+    [InlineData("GET", "request//42")]
+    [InlineData("GET", "auth//me")]
+    [InlineData("GET", "auth/me\t")]
+    [InlineData("GET", "settings/ public")]
+    public void IsAllowed_PaddedOrEmptySegments_AreRefused(string method, string path)
+    {
+        Assert.False(ApiAllowlist.IsAllowed(method, path));
+    }
+
     [Fact]
     public void IsAllowed_TooManySegments_IsRefused()
     {
@@ -147,6 +161,18 @@ public class ApiAllowlistTests
     [InlineData("?a=\r\n")]
     [InlineData("?a=\0")]
     public void IsAllowedQuery_FragmentsAndControlCharacters_AreRefused(string query)
+    {
+        Assert.False(ApiAllowlist.IsAllowedQuery(query));
+    }
+
+    // The query is appended to the checked path, so a string that is not a query would
+    // extend the path instead. Found by the fuzz campaign.
+    [Theory]
+    [InlineData("1")]
+    [InlineData("/../../user")]
+    [InlineData("/http://evil.test/x")]
+    [InlineData("&userId=5")]
+    public void IsAllowedQuery_WithoutLeadingQuestionMark_IsRefused(string query)
     {
         Assert.False(ApiAllowlist.IsAllowedQuery(query));
     }
