@@ -51,6 +51,9 @@ as the sibling [`jellyfin-plugin-session-provisioning`](https://github.com/voc0d
 repository: coverlet's raw overall line rate, with no exclusions and no filtering. Refresh
 it in the same commit as any change that moves it meaningfully.
 
+Lint fails when line coverage from its Release run is below **95%** (`coverage-minimum` in
+`.github/workflows/lint.yml`), counted without rounding.
+
 `coverlet.collector` is already referenced by the test project, so no extra tooling is
 needed:
 
