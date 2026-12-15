@@ -138,7 +138,21 @@ public sealed class SeerrClient : ISeerrClient
 
         using (response)
         {
-            var body = await ReadBoundedBodyAsync(response, timeoutTokenSource.Token).ConfigureAwait(false);
+            string body;
+            try
+            {
+                body = await ReadBoundedBodyAsync(response, timeoutTokenSource.Token).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException ex) when (!cancellationToken.IsCancellationRequested)
+            {
+                throw new SeerrConnectionException("Seerr request timed out.", ex);
+            }
+            catch (Exception ex) when (ex is HttpRequestException or IOException)
+            {
+                // A connection that drops mid-body surfaces from the content stream as an
+                // IOException (HttpIOException), not as an HttpRequestException.
+                throw new SeerrConnectionException("Seerr stopped answering part way through.", ex);
+            }
 
             if (response.IsSuccessStatusCode)
             {

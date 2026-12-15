@@ -183,6 +183,77 @@ public sealed class SeerrProxyControllerTests
             Arg.Any<JsonNode?>(),
             Arg.Any<CancellationToken>());
 
+    // ---- failure answers -------------------------------------------------------
+
+    [Fact]
+    public async Task Status_IsRateLimitedPerUser()
+    {
+        var limiter = new SeerrProxyRateLimiter(1, 1000, TimeSpan.FromMinutes(1));
+
+        await CreateController(rateLimiter: limiter).GetStatus(TestContext.Current.CancellationToken);
+        var second = await CreateController(rateLimiter: limiter).GetStatus(TestContext.Current.CancellationToken);
+
+        Assert.Equal(StatusCodes.Status429TooManyRequests, StatusOf(second));
+    }
+
+    // A base URL Seerr rejects is the administrator's to fix, and the status page is where
+    // they read why linking failed.
+    [Fact]
+    public async Task Status_ReportsAConfigurationProblemAsTheMappingError()
+    {
+        _seerrClient.GetUserByJellyfinIdAsync(Arg.Any<PluginConfiguration>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .ThrowsAsync(new SeerrConfigurationException("Seerr returned a redirect. Check the base URL."));
+
+        var result = await CreateController().GetStatus(TestContext.Current.CancellationToken);
+
+        var response = Assert.IsType<SeerrProxyStatusResponse>(Assert.IsType<OkObjectResult>(result.Result).Value);
+        Assert.Equal("Seerr returned a redirect. Check the base URL.", response.MappingError);
+    }
+
+    [Fact]
+    public async Task TestConnection_AnUnreachableSeerrIsABadGateway()
+    {
+        _seerrClient.GetStatusAsync(Arg.Any<PluginConfiguration>(), Arg.Any<CancellationToken>())
+            .ThrowsAsync(new SeerrConnectionException("Seerr is unreachable.", new HttpRequestException("refused")));
+
+        var result = await CreateController(method: "POST").TestConnection(TestContext.Current.CancellationToken);
+
+        Assert.Equal(StatusCodes.Status502BadGateway, StatusOf(result));
+        Assert.Equal("SeerrUnreachable", ErrorCodeOf(result.Result!));
+    }
+
+    // A chunked body has no Content-Length to refuse up front, so the limit is enforced while
+    // reading, before anything reaches Seerr.
+    [Fact]
+    public async Task Forward_AnOversizedBodyWithoutALengthIsRefusedWhileReading()
+    {
+        var controller = CreateController(method: "POST", body: "{\"mediaType\":\"movie\",\"padding\":\"" + new string('a', 300 * 1024) + "\"}");
+        controller.HttpContext.Request.ContentLength = null;
+
+        var result = await controller.ForwardApiRequest("request", TestContext.Current.CancellationToken);
+
+        Assert.Equal(StatusCodes.Status413PayloadTooLarge, StatusOf(result));
+        await AssertNothingForwarded();
+    }
+
+    // Only Seerr's own failures become proxy answers. Anything else is a bug, and is left to
+    // Jellyfin's error handling rather than reported as a Seerr problem.
+    [Fact]
+    public async Task Forward_AnUnexpectedFailureIsNotDisguisedAsASeerrError()
+    {
+        _seerrClient.ForwardApiRequestAsync(
+                Arg.Any<PluginConfiguration>(),
+                Arg.Any<int>(),
+                Arg.Any<HttpMethod>(),
+                Arg.Any<string>(),
+                Arg.Any<JsonNode?>(),
+                Arg.Any<CancellationToken>())
+            .ThrowsAsync(new NotSupportedException("bug"));
+
+        await Assert.ThrowsAsync<NotSupportedException>(
+            () => CreateController().ForwardApiRequest("search", TestContext.Current.CancellationToken));
+    }
+
     // ---- the plugin kill switch ------------------------------------------------
 
     [Theory]
