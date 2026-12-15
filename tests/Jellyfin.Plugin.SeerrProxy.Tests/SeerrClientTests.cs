@@ -51,6 +51,41 @@ public sealed class SeerrClientTests
             Content = new StringContent(body, Encoding.UTF8, "application/json")
         }), environmentApiKey);
 
+    // ---- empty answers ---------------------------------------------------------
+
+    [Fact]
+    public async Task GetStatus_AnEmptySuccessfulAnswerIsAnEmptyStatus()
+    {
+        var (client, _) = Json(HttpStatusCode.OK, "");
+
+        var status = await client.GetStatusAsync(Config(), TestContext.Current.CancellationToken);
+
+        Assert.Null(status.Version);
+        Assert.Null(status.CommitTag);
+    }
+
+    [Fact]
+    public async Task GetStatus_ReadsTheVersionAndCommit()
+    {
+        var (client, _) = Json(HttpStatusCode.OK, """{"version":"2.1.0","commitTag":"v2.1.0"}""");
+
+        var status = await client.GetStatusAsync(Config(), TestContext.Current.CancellationToken);
+
+        Assert.Equal("2.1.0", status.Version);
+        Assert.Equal("v2.1.0", status.CommitTag);
+    }
+
+    [Fact]
+    public async Task AnErrorWithoutABodyIsDescribedByItsStatus()
+    {
+        var (client, _) = Json(HttpStatusCode.ServiceUnavailable, "");
+
+        var error = await Assert.ThrowsAsync<SeerrApiException>(
+            () => client.GetStatusAsync(Config(), TestContext.Current.CancellationToken));
+
+        Assert.Equal("Seerr returned HTTP 503 (Service Unavailable).", error.Message);
+    }
+
     // ---- what leaves the process ----------------------------------------------
 
     [Fact]
