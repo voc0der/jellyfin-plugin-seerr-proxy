@@ -9,6 +9,14 @@
     "imageUrl": "https://raw.githubusercontent.com/voc0der/jellyfin-plugin-seerr-proxy/main/icon.png",
     "versions": [
       {
+        "version": "1.0.0.17",
+        "changelog": "## What's Changed\n\n- fix(seerr): report a reply that breaks off or stalls part way as a connection error (5cdaa7c)\n- test(coverage): cover the proxy's failure answers and empty Seerr replies, and hold 98.5% (2835770)\n- ci(lint): fail below 95% line coverage (#75) (5bc2303)\n- chore(deps): update all non-major dependencies (#74) (fe253b7)\n- fix(security): write sanitized runes without a string per character (#73) (353bc87)\n- feat(security): fuzz the proxy end to end, and fix what it found (#72) (adefc6f)\n- fix(catalogue): drop the 1.0.0.0 entry that was never released (#71) (f071309)\n- refactor(ci): use the shared plugin workflows from jellyfin-plugins (#70) (b350971)\n- chore(deps): update renovatebot/github-action action to v48 (#69) (1ea0096)\n- chore(deps): update dotnet monorepo to v11 (#68) (bd26fe0)\n- chore(deps): update all non-major dependencies (#67) (2e17538)\n- docs(readme): shorten badge labels so the badges fit on one line (5d57ef3)\n- docs(readme): restyle badges as flat-square with logos (07ac9ba)\n\n**Full Changelog**: https://github.com/voc0der/jellyfin-plugin-seerr-proxy/compare/1.0.0.16...1.0.0.17\n",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/voc0der/jellyfin-plugin-seerr-proxy/releases/download/1.0.0.17/Seerr_Proxy_1.0.0.17.zip",
+        "checksum": "4f3dcb535a1e5c712226ad7147de36ec",
+        "timestamp": "2026-12-15T12:48:08Z"
+      },
+      {
         "version": "1.0.0.16",
         "changelog": "## What's Changed\n\n- feat(certs): allow untrusted certificates via JELLYFIN_ALLOW_UNTRUSTED_CERTIFICATES (#65) (7539f88)\n- chore(deps): update github/codeql-action action to v4.39.5 (#64) (b3c1515)\n- chore(deps): update renovatebot/github-action action to v46.3.15 (#63) (204bc5d)\n- chore(deps): update github/codeql-action action to v4.39.4 (#62) (60cfb6d)\n- chore(deps): update all non-major dependencies (#61) (7bbca6b)\n- chore(deps): update dependency microsoft.net.test.sdk to 18.12.0 (#60) (8df9614)\n- chore(deps): update dependency microsoft.net.test.sdk to 18.11.1 (#59) (5edecec)\n- chore(deps): update dependency microsoft.aspnetcore.testhost to 10.0.15 (#58) (82825f3)\n- chore(deps): update all non-major dependencies (#57) (bbfd0c9)\n- chore(deps): update github/codeql-action action to v4.39.3 (#56) (8f98bea)\n- chore(deps): update github/codeql-action action to v4.39.2 (#55) (d42e0f7)\n- chore(deps): update renovatebot/github-action action to v46.3.12 (#54) (2ff785c)\n\n**Full Changelog**: https://github.com/voc0der/jellyfin-plugin-seerr-proxy/compare/1.0.0.15...1.0.0.16\n",
         "targetAbi": "12.0.0.0",
