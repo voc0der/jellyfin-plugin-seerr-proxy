@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Sockets;
 using System.Text;
 using System.Text.Json.Nodes;
 using Jellyfin.Plugin.SeerrProxy.Configuration;
@@ -50,6 +51,87 @@ public sealed class SeerrClientTests
         {
             Content = new StringContent(body, Encoding.UTF8, "application/json")
         }), environmentApiKey);
+
+    // ---- replies that break off ------------------------------------------------
+
+    // A real socket, because the exception a broken-off body raises comes from the content
+    // stream of the real handler: HttpIOException, an IOException, not an HttpRequestException.
+    [Fact]
+    public async Task AReplyThatBreaksOffPartWayIsAConnectionError()
+    {
+        var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+        var server = Task.Run(async () =>
+        {
+            using var socket = await listener.AcceptSocketAsync();
+            await socket.ReceiveAsync(new byte[4096]);
+            await socket.SendAsync(Encoding.ASCII.GetBytes(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 1000\r\n\r\n{\"version\":"));
+            socket.Shutdown(SocketShutdown.Both);
+        });
+        try
+        {
+            var client = new SeerrClient(new HttpClient(), SecretSource(), NullLogger<SeerrClient>.Instance);
+            var config = Config();
+            config.SeerrBaseUrl = "http://127.0.0.1:" + port;
+
+            var error = await Assert.ThrowsAsync<SeerrConnectionException>(
+                () => client.GetStatusAsync(config, TestContext.Current.CancellationToken));
+
+            Assert.Equal("Seerr stopped answering part way through.", error.Message);
+            await server;
+        }
+        finally
+        {
+            listener.Stop();
+        }
+    }
+
+    [Fact]
+    public async Task AReplyThatStallsPartWayTimesOut()
+    {
+        var (client, _) = Create((_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StreamContent(new StallingStream())
+        }));
+
+        var error = await Assert.ThrowsAsync<SeerrConnectionException>(
+            () => client.GetStatusAsync(Config(timeoutSeconds: 1), TestContext.Current.CancellationToken));
+
+        Assert.Equal("Seerr request timed out.", error.Message);
+    }
+
+    private sealed class StallingStream : Stream
+    {
+        public override bool CanRead => true;
+
+        public override bool CanSeek => false;
+
+        public override bool CanWrite => false;
+
+        public override long Length => throw new NotSupportedException();
+
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+            return 0;
+        }
+
+        public override void Flush()
+        {
+        }
+
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+        public override void SetLength(long value) => throw new NotSupportedException();
+
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+    }
 
     // ---- empty answers ---------------------------------------------------------
 
