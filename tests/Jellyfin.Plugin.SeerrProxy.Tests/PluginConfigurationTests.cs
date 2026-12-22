@@ -1,5 +1,6 @@
 using System.Xml.Serialization;
 using Jellyfin.Plugin.SeerrProxy.Configuration;
+using Jellyfin.Plugin.SeerrProxy.Security;
 
 namespace Jellyfin.Plugin.SeerrProxy.Tests;
 
@@ -51,6 +52,35 @@ public class PluginConfigurationTests
         var xml = System.Text.Encoding.UTF8.GetString(stream.ToArray());
 
         Assert.DoesNotContain("ApiKeyFromEnvironment", xml, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ApiKeyFromEnvironment_SaysWhetherTheEnvironmentSuppliesTheKey()
+    {
+        // The settings page makes the API key field inert when this is true.
+        string[] variables = [SeerrProxySecretSource.ApiKeyVariable, SeerrProxySecretSource.ApiKeyFileVariable];
+        var previous = variables.ToDictionary(name => name, Environment.GetEnvironmentVariable);
+        var configuration = new PluginConfiguration { SeerrApiKey = "config-key" };
+        try
+        {
+            foreach (var name in variables)
+            {
+                Environment.SetEnvironmentVariable(name, null);
+            }
+
+            Assert.False(configuration.ApiKeyFromEnvironment);
+
+            Environment.SetEnvironmentVariable(SeerrProxySecretSource.ApiKeyVariable, "environment-key");
+
+            Assert.True(configuration.ApiKeyFromEnvironment);
+        }
+        finally
+        {
+            foreach (var (name, value) in previous)
+            {
+                Environment.SetEnvironmentVariable(name, value);
+            }
+        }
     }
 
     [Theory]
