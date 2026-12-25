@@ -1,0 +1,12 @@
+# Who can call each route this plugin adds to Jellyfin. Lint fails when the code differs from
+# this list. After an intended change, update it with:
+#   python3 ../jellyfin-plugins/plugin-ci/check-routes.py --write
+#
+# anyone: no sign-in. user: any signed-in user. admin: administrators only.
+
+user    GET      /Plugins/SeerrProxy/Status
+admin   POST     /Plugins/SeerrProxy/Test
+anyone  DELETE   /Plugins/SeerrProxy/api/v1/{**path}
+anyone  GET      /Plugins/SeerrProxy/api/v1/{**path}
+anyone  POST     /Plugins/SeerrProxy/api/v1/{**path}
+anyone  PUT      /Plugins/SeerrProxy/api/v1/{**path}
