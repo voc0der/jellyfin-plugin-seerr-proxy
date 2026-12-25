@@ -1,5 +1,5 @@
+using System.Buffers;
 using System.Globalization;
-using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Http;
 
 namespace Jellyfin.Plugin.SeerrProxy.Security;
@@ -21,7 +21,7 @@ namespace Jellyfin.Plugin.SeerrProxy.Security;
 /// able to climb out of Seerr's <c>/api/v1/</c> prefix. See <c>docs/SECURITY.md</c>.
 /// </para>
 /// </remarks>
-public static partial class ApiAllowlist
+public static class ApiAllowlist
 {
     /// <summary>
     /// Longest query string this plugin will forward, in characters.
@@ -41,6 +41,16 @@ public static partial class ApiAllowlist
     /// Longest single path segment.
     /// </summary>
     private const int MaxSegmentLength = 64;
+
+    /// <summary>
+    /// The only characters an allowlisted path segment may contain.
+    /// </summary>
+    /// <remarks>
+    /// Unreserved characters from RFC 3986 only. Notably excludes <c>%</c>, so a segment
+    /// cannot smuggle a second layer of percent-encoding past this check.
+    /// </remarks>
+    private static readonly SearchValues<char> SafeSegmentCharacters = SearchValues.Create(
+        "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789._~-");
 
     /// <summary>
     /// Normalizes the caller-supplied path into the form the allowlist checks.
@@ -144,7 +154,7 @@ public static partial class ApiAllowlist
             return false;
         }
 
-        return SafeSegment().IsMatch(segment);
+        return !segment.AsSpan().ContainsAnyExcept(SafeSegmentCharacters);
     }
 
     private static bool IsAllowedGet(IReadOnlyList<string> segments)
@@ -234,14 +244,4 @@ public static partial class ApiAllowlist
     {
         return int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out _);
     }
-
-    /// <summary>
-    /// The only characters an allowlisted path segment may contain.
-    /// </summary>
-    /// <remarks>
-    /// Unreserved characters from RFC 3986 only. Notably excludes <c>%</c>, so a segment
-    /// cannot smuggle a second layer of percent-encoding past this check.
-    /// </remarks>
-    [GeneratedRegex(@"^[A-Za-z0-9._~-]+$")]
-    private static partial Regex SafeSegment();
 }

@@ -205,6 +205,8 @@ public class ApiAllowlistTests
     [InlineData("", false)]
     [InlineData("a/b", false)]
     [InlineData("a%2fb", false)]
+    [InlineData("movie\n", false)]
+    [InlineData("m\u00f6vie", false)]
     public void IsSafeSegment_ChecksShapeAndDotSegments(string segment, bool expected)
     {
         Assert.Equal(expected, ApiAllowlist.IsSafeSegment(segment));
